@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 from carbide_insert_query.coating_compat_gate.contracts import (
     CoatingCheckResult,
@@ -62,6 +63,56 @@ def normalize_cut_mode(raw_mode: str | None, query_text: str = "") -> str:
     if any(k in query_text for k in ("断续", "断续切削", "断续铣削", "键槽")):
         return "INTERRUPTED"
     return "CONTINUOUS"
+
+
+# Shop-floor workpiece descriptions -> ISO 513 material groups.  More specific
+# keywords must be listed before generic ones (e.g. 不锈钢 before 钢).
+_WORKPIECE_MATERIAL_ALIASES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("不锈钢", "不锈铁", "stainless"), "ISO-M"),
+    (("高温合金", "钛合金", "镍基", "耐热合金", "钛材", "钛", "inconel", "gh4169", "tc4", "ti6al4v"), "ISO-S"),
+    (("铸铁", "灰口铸铁", "灰铁", "球墨铸铁", "球铁", "生铁", "cast iron"), "ISO-K"),
+    (("淬硬钢", "硬钢", "工具钢", "模具钢", "淬火钢", " hardened"), "ISO-H"),
+    (("铝合金", "铝件", "铝材", "黄铜", "青铜", "铜件", "有色金属", "铝", "铜", "aluminum", "copper"), "ISO-N"),
+    (
+        ("45号钢", "45#", "45钢", "碳钢", "碳素钢", "合金钢", "结构钢", "钢件", "钢材", "钢", "steel"),
+        "ISO-P",
+    ),
+)
+
+_ISO_GROUP_RE = re.compile(r"ISO\s*[-_]?\s*([PMKSHN])(?![A-Za-z0-9])", re.IGNORECASE)
+_UNSPECIFIED_WORKPIECE = {"", "UNKNOWN", "ANY", "NA", "N/A", "NONE", "未知", "未指定", "不详"}
+
+
+def normalize_workpiece_group(raw_group: str | None, query_text: str = "") -> str:
+    """Normalize an explicit workpiece group (or shop-floor material text) to an ISO group.
+
+    Returns a canonical ``ISO-X`` code, ``""`` when the material is genuinely
+    unspecified, or the uppercased raw value when it cannot be mapped (strict
+    material membership then fails safely instead of silently matching).
+    """
+    explicit = str(raw_group or "").strip()
+    if explicit:
+        upper = explicit.upper()
+        if upper in _UNSPECIFIED_WORKPIECE:
+            explicit = ""
+        else:
+            match = _ISO_GROUP_RE.search(explicit)
+            if match:
+                return f"ISO-{match.group(1).upper()}"
+            if len(upper) == 1 and upper in {"P", "M", "K", "S", "H", "N"}:
+                return f"ISO-{upper}"
+
+    haystack = f"{explicit} {query_text or ''}"
+    if haystack.strip():
+        lowered = haystack.lower()
+        for keywords, group in _WORKPIECE_MATERIAL_ALIASES:
+            for keyword in keywords:
+                if keyword.lower() in lowered:
+                    return group
+
+    if explicit:
+        return explicit.upper()
+    return ""
 
 
 class CoatingCompatGateService:
@@ -291,3 +342,32 @@ class CoatingCompatGateService:
         )
         self._decision_cache[cache_key] = result
         return result
+
+    def evaluate_many(
+        self,
+        grades_by_candidate: Mapping[str, str],
+        cut_mode: str,
+        eval_time: str | datetime,
+        grade_profiles: dict[str, dict[str, Any]],
+        raw_windows: Iterable[GateWindowRule | dict[str, Any]],
+        config_hash: str,
+        workpiece_group: str | None = None,
+    ) -> dict[str, CoatingCheckResult]:
+        """Evaluate the gate for every ``candidate_key -> grade`` mapping.
+
+        Each candidate is judged under the same request context so the
+        substitute planner can enforce the safety filter uniformly; the
+        per-grade decision cache keeps repeated grades cheap.
+        """
+        return {
+            candidate_key: self.evaluate(
+                grade=grade,
+                cut_mode=cut_mode,
+                eval_time=eval_time,
+                grade_profiles=grade_profiles,
+                raw_windows=raw_windows,
+                config_hash=config_hash,
+                workpiece_group=workpiece_group,
+            )
+            for candidate_key, grade in grades_by_candidate.items()
+        }

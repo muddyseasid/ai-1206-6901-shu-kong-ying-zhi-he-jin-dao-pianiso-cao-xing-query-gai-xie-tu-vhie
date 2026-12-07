@@ -8,7 +8,12 @@ from carbide_insert_query.coating_compat_gate.contracts import (
     InvalidTimezoneError,
     WindowOverlapConflict,
 )
-from carbide_insert_query.coating_compat_gate.service import CoatingCompatGateService
+from carbide_insert_query.coating_compat_gate.service import (
+    CoatingCompatGateService,
+    normalize_cut_mode,
+    normalize_workpiece_group,
+    parse_utc_timestamp,
+)
 
 __all__ = [
     "CoatingCheckResult",
@@ -18,4 +23,7 @@ __all__ = [
     "GateWindowRule",
     "InvalidTimezoneError",
     "WindowOverlapConflict",
+    "normalize_cut_mode",
+    "normalize_workpiece_group",
+    "parse_utc_timestamp",
 ]

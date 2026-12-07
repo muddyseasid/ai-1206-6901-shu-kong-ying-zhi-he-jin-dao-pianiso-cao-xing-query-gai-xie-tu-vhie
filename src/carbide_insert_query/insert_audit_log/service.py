@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -29,12 +30,58 @@ class InsertAuditLogService:
 
     def __init__(self, wal: WALConnectionManager) -> None:
         self.wal = wal
-        self._receipt_cache: dict[tuple[str, str, str], AuditReceipt] = {}
+        # Cache key is (raw_query, cut_mode, config_hash, eval_time_bucket,
+        # workpiece_bucket).  The extra dimensions ensure a receipt computed
+        # under one policy effective window / workpiece material is never
+        # reused for a later instant (rule expired) or a different material.
+        self._receipt_cache: dict[tuple[Any, ...], AuditReceipt] = {}
         self.invalidation_count: int = 0
 
     def cache_size(self) -> int:
         """Return number of config_hash-bound audit receipts currently cached."""
         return len(self._receipt_cache)
+
+    @staticmethod
+    def _cache_dimensions(
+        eval_time_utc: str | datetime | None,
+        workpiece_group: str | None,
+    ) -> tuple[str, str]:
+        """Normalize the time/material cache dimensions.
+
+        Time is bucketed to the canonical UTC second (matching the gate cache
+        granularity).  An unparseable timestamp is kept verbatim so the later
+        gate evaluation raises the proper timezone/format error rather than
+        being masked by the cache layer.
+        """
+        time_bucket = ""
+        if eval_time_utc is not None and str(eval_time_utc).strip():
+            raw_ts = str(eval_time_utc).strip()
+            try:
+                from carbide_insert_query.coating_compat_gate.service import (
+                    parse_utc_timestamp,
+                )
+
+                time_bucket = parse_utc_timestamp(raw_ts).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"
+                )
+            except Exception:
+                time_bucket = raw_ts
+        workpiece_bucket = str(workpiece_group or "").strip().upper()
+        return time_bucket, workpiece_bucket
+
+    @classmethod
+    def _build_cache_key(
+        cls,
+        raw_query: str,
+        cut_mode: str,
+        config_hash: str,
+        eval_time_utc: str | datetime | None = None,
+        workpiece_group: str | None = None,
+    ) -> tuple[Any, ...]:
+        time_bucket, workpiece_bucket = cls._cache_dimensions(
+            eval_time_utc, workpiece_group
+        )
+        return (raw_query, cut_mode, config_hash, time_bucket, workpiece_bucket)
 
     def on_edition_changed(self, event: EditionChangeEvent) -> int:
         """Invalidate cached query receipts bound to superseded dictionary config hashes."""
@@ -77,9 +124,21 @@ class InsertAuditLogService:
         raw_query: str,
         cut_mode: str,
         config_hash: str,
+        eval_time_utc: str | datetime | None = None,
+        workpiece_group: str | None = None,
     ) -> AuditReceipt | None:
-        """Fetch a cached receipt only if it matches the exact active config_hash."""
-        cached = self._receipt_cache.get((raw_query, cut_mode, config_hash))
+        """Fetch a cached receipt only if it matches the exact active config hash and context.
+
+        The key binds the evaluation instant (UTC second bucket) and workpiece
+        group in addition to query/mode/config_hash, so a receipt produced
+        before a release/block window expired (or for another material) is
+        never reused.  The three-argument form keeps the legacy default
+        dimensions for direct callers/tests.
+        """
+        cache_key = self._build_cache_key(
+            raw_query, cut_mode, config_hash, eval_time_utc, workpiece_group
+        )
+        cached = self._receipt_cache.get(cache_key)
         if cached is None:
             return None
         return AuditReceipt(
@@ -106,6 +165,8 @@ class InsertAuditLogService:
         decision_status: AuditDecisionStatus,
         blocked_reason: str,
         payload: dict[str, Any],
+        eval_time_utc: str | datetime | None = None,
+        workpiece_group: str | None = None,
     ) -> AuditReceipt:
         """Append a tamper-evident receipt inside BEGIN IMMEDIATE and populate config_hash cache."""
         entry_id = f"rcpt-{uuid.uuid4().hex[:12]}"
@@ -167,7 +228,15 @@ class InsertAuditLogService:
             created_at=created_at,
             cache_hit=False,
         )
-        self._receipt_cache[(raw_query, cut_mode, config_hash)] = receipt
+        self._receipt_cache[
+            self._build_cache_key(
+                raw_query,
+                cut_mode,
+                config_hash,
+                eval_time_utc,
+                workpiece_group,
+            )
+        ] = receipt
         return receipt
 
     def list_receipts(

@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 from carbide_insert_query.chipbreaker_norm import GeometryValidationError
 from carbide_insert_query.coating_compat_gate import CoatingGateError
+from carbide_insert_query.coating_compat_gate.service import normalize_workpiece_group
 from carbide_insert_query.insert_audit_log import AuditDecisionStatus
 from carbide_insert_query.insert_query_lexer import LexerError
 from carbide_insert_query.pipeline import CarbideQueryPipeline
@@ -97,7 +98,10 @@ class CarbideRouter:
                     grade_profiles=edition.payload.get("grade_profiles", {}),
                     raw_windows=edition.payload.get("gate_windows", []),
                     config_hash=edition.config_hash,
-                    workpiece_group=body.get("workpiece_group"),
+                    workpiece_group=normalize_workpiece_group(
+                        body.get("workpiece_group")
+                    )
+                    or None,
                 )
                 return int(HTTPStatus.OK), result.to_dict()
 

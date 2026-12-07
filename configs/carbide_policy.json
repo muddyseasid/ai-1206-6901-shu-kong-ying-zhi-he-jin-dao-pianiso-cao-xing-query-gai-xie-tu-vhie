@@ -23,6 +23,15 @@
     "brittle_classes": ["CERAMIC", "CERMET", "THICK_CVD", "CBN"],
     "impact_cut_modes": ["INTERRUPTED", "HEAVY_INTERRUPTED", "SLOTTING_IMPACT"]
   },
+  "substitute_planner": {
+    "schema": "substitute_plan/v1",
+    "max_recommendations": 5,
+    "require_material_match": true,
+    "keep_original_full_set_probability": true,
+    "reject_ood_even_with_few_candidates": true,
+    "bind_receipt_cache_to_eval_time": true,
+    "bind_receipt_cache_to_workpiece": true
+  },
   "eval": {
     "default_k": 5,
     "empty_relevant_status": "EMPTY_RELEVANT_SET",

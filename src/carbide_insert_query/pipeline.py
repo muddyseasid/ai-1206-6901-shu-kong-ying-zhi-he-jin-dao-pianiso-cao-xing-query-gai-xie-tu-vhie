@@ -12,7 +12,10 @@ from carbide_insert_query.carbide_eval_probe import CarbideEvalProbeService, Eva
 from carbide_insert_query.carbide_logit_cal import CalibrationConfig, CarbideLogitCalService
 from carbide_insert_query.chipbreaker_norm import ChipbreakerNormService
 from carbide_insert_query.coating_compat_gate import CoatingCompatGateService
-from carbide_insert_query.coating_compat_gate.service import normalize_cut_mode
+from carbide_insert_query.coating_compat_gate.service import (
+    normalize_cut_mode,
+    normalize_workpiece_group,
+)
 from carbide_insert_query.grade_alias_dag import GradeAliasDagService, RewriteConfig
 from carbide_insert_query.insert_audit_log import (
     AuditDecisionStatus,
@@ -22,6 +25,10 @@ from carbide_insert_query.insert_query_lexer import (
     InsertQueryLexerService,
     LexerConfig,
     TokenCategory,
+)
+from carbide_insert_query.substitute_planner import (
+    SubstitutePlannerConfig,
+    SubstitutePlannerService,
 )
 from carbide_insert_query.tool_edition_vault import ToolEditionVaultService
 from carbide_insert_query.wal_store import WALConnectionManager, utc_now_iso
@@ -74,6 +81,9 @@ class CarbideQueryPipeline:
         )
         self.logit_cal = CarbideLogitCalService(
             CalibrationConfig.from_dict(self.policy.get("calibration", {}))
+        )
+        self.substitute_planner = SubstitutePlannerService(
+            SubstitutePlannerConfig.from_dict(self.policy.get("substitute_planner", {}))
         )
         self.audit_log = InsertAuditLogService(self.wal)
         self.eval_probe = CarbideEvalProbeService(
@@ -143,6 +153,7 @@ class CarbideQueryPipeline:
         req_id = request_id or f"req-{uuid.uuid4().hex[:10]}"
         edition, is_canary = self.vault.resolve_edition_for_request(req_id)
         effective_mode = normalize_cut_mode(cut_mode, raw_query)
+        effective_workpiece = normalize_workpiece_group(workpiece_group, raw_query)
         eval_ts = eval_time_utc or utc_now_iso()
 
         if use_receipt_cache and candidate_logits is None:
@@ -150,6 +161,8 @@ class CarbideQueryPipeline:
                 raw_query=raw_query,
                 cut_mode=effective_mode,
                 config_hash=edition.config_hash,
+                eval_time_utc=eval_ts,
+                workpiece_group=effective_workpiece,
             )
             if cached_receipt is not None:
                 return {
@@ -208,15 +221,44 @@ class CarbideQueryPipeline:
                     top_grade = cand.upper()
                     break
 
+        gate_windows = edition.payload.get("gate_windows", [])
         gate_result = self.coating_gate.evaluate(
             grade=top_grade,
             cut_mode=effective_mode,
             eval_time=eval_ts,
             grade_profiles=grade_profiles,
-            raw_windows=edition.payload.get("gate_windows", []),
+            raw_windows=gate_windows,
             config_hash=edition.config_hash,
-            workpiece_group=workpiece_group,
+            workpiece_group=effective_workpiece or None,
         )
+
+        # Evaluate the coating gate for EVERY calibrated candidate under the
+        # same request context so the substitute plan can remove all high-risk
+        # grades (not merely the leading one) and enforce material conformance.
+        grades_by_candidate = {
+            candidate_key: self._extract_grade_from_candidate(candidate_key)
+            for candidate_key in logits_map
+        }
+        candidate_gate_results = self.coating_gate.evaluate_many(
+            grades_by_candidate=grades_by_candidate,
+            cut_mode=effective_mode,
+            eval_time=eval_ts,
+            grade_profiles=grade_profiles,
+            raw_windows=gate_windows,
+            config_hash=edition.config_hash,
+            workpiece_group=effective_workpiece or None,
+        )
+        substitute_plan = self.substitute_planner.build_plan(
+            cal_result=cal_result,
+            logits=logits_map,
+            gate_results=candidate_gate_results,
+            grade_profiles=grade_profiles,
+            workpiece_group=effective_workpiece or None,
+            cut_mode=effective_mode,
+            eval_time_utc=eval_ts,
+            config_hash=edition.config_hash,
+        )
+        plan_dict = substitute_plan.to_dict()
 
         if cal_result.is_ood:
             status = AuditDecisionStatus.REJECTED_OOD
@@ -239,6 +281,12 @@ class CarbideQueryPipeline:
             "canonical_targets": all_rewrite_targets,
             "calibration": cal_result.to_dict(),
             "coating_gate": gate_result.to_dict(),
+            # Substitute ranking / explicit rejection receipt with rationale.
+            "substitute_plan": plan_dict,
+            "substitutes": [item.to_dict() for item in substitute_plan.recommendations],
+            "substitute_grades": [item.grade for item in substitute_plan.recommendations],
+            "substitute_outcome": substitute_plan.outcome.value,
+            "workpiece_group": effective_workpiece or None,
         }
 
         receipt = self.audit_log.record_receipt(
@@ -249,6 +297,8 @@ class CarbideQueryPipeline:
             decision_status=status,
             blocked_reason=blocked_reason,
             payload=payload,
+            eval_time_utc=eval_ts,
+            workpiece_group=effective_workpiece,
         )
 
         return {
@@ -262,6 +312,60 @@ class CarbideQueryPipeline:
             "receipt_cache_hit": False,
             "audit_receipt": receipt.to_dict(),
             **payload,
+        }
+
+    def resolve_substitute_plan(
+        self,
+        candidate_logits: dict[str, float],
+        cut_mode: str | None = None,
+        workpiece_group: str | None = None,
+        eval_time_utc: str | None = None,
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Run calibration + per-candidate gate + substitute planning only.
+
+        This is the lightweight, audit-free entry point for callers that already
+        hold candidate logits and want the ranked-substitute/rejection receipt
+        contract without lexing or ledger writes.
+        """
+        req_id = request_id or f"req-{uuid.uuid4().hex[:10]}"
+        edition, _ = self.vault.resolve_edition_for_request(req_id)
+        effective_mode = normalize_cut_mode(cut_mode, "")
+        effective_workpiece = normalize_workpiece_group(workpiece_group)
+        eval_ts = eval_time_utc or utc_now_iso()
+        grade_profiles = edition.payload.get("grade_profiles", {})
+        gate_windows = edition.payload.get("gate_windows", [])
+
+        cal_result = self.logit_cal.calibrate_candidates(candidate_logits)
+        grades_by_candidate = {
+            key: self._extract_grade_from_candidate(key) for key in candidate_logits
+        }
+        gate_results = self.coating_gate.evaluate_many(
+            grades_by_candidate=grades_by_candidate,
+            cut_mode=effective_mode,
+            eval_time=eval_ts,
+            grade_profiles=grade_profiles,
+            raw_windows=gate_windows,
+            config_hash=edition.config_hash,
+            workpiece_group=effective_workpiece or None,
+        )
+        plan = self.substitute_planner.build_plan(
+            cal_result=cal_result,
+            logits=candidate_logits,
+            gate_results=gate_results,
+            grade_profiles=grade_profiles,
+            workpiece_group=effective_workpiece or None,
+            cut_mode=effective_mode,
+            eval_time_utc=eval_ts,
+            config_hash=edition.config_hash,
+        )
+        return {
+            "request_id": req_id,
+            "edition_id": edition.edition_id,
+            "config_hash": edition.config_hash,
+            "workpiece_group": effective_workpiece or None,
+            "calibration": cal_result.to_dict(),
+            "substitute_plan": plan.to_dict(),
         }
 
     def publish_and_invalidate(
@@ -366,6 +470,8 @@ class CarbideQueryPipeline:
         return {
             "initial_query_outcome": res_first["decision_status"],
             "initial_config_hash": res_first["config_hash"],
+            "initial_substitute_outcome": res_first.get("substitute_outcome"),
+            "initial_substitute_grades": res_first.get("substitute_grades", []),
             "repeat_cache_hit": res_cached["receipt_cache_hit"],
             "published_config_hash": pub_result["state"]["active_config_hash"],
             "notified_modules": pub_result["invalidation_event"]["notified_modules"],
@@ -404,6 +510,14 @@ class CarbideQueryPipeline:
                     "blocked_reason": out["blocked_reason"],
                     "span_roundtrip_ok": out["lexer"]["span_roundtrip_ok"],
                     "is_ood": out["calibration"]["is_ood"],
+                    "substitute_outcome": out.get("substitute_outcome"),
+                    "substitute_grades": out.get("substitute_grades", []),
+                    "rejection_reason": (
+                        (out.get("substitute_plan") or {}).get("rejection") or {}
+                    ).get("reason_code"),
+                    "interception_triggered": (
+                        (out.get("substitute_plan") or {}).get("interception_triggered")
+                    ),
                 }
             )
 

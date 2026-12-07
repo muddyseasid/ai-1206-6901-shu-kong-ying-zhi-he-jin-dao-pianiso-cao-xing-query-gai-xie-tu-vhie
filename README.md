@@ -16,13 +16,18 @@
    - 构建牌号与俗称有向别名图，使用 Tarjan SCC 强连通分量折叠消环为有向无环图，再通过长度归一化受限束搜索生成规范改写树，绑定词典 `config_hash` 缓存。
 4. **脆性涂层错代阻断与严格半开生效窗 (`coating_compat_gate`)**
    - 拦截将陶瓷（`Al2O3-TiC`/`Si3N4`）、金属陶瓷（`TiCN-Ni`）或厚膜 CVD 脆性牌号错代推荐至断续切削/重粗车场景的请求；策略生效时间统一归一至 UTC 并采用严格半开区间 `[start, end)` 与重叠冲突检测。
-5. **数值稳定 Logit 校准与自由能 OOD 拒识 (`carbide_logit_cal`)**
+5. **断续查刀替补排序与显式拒答回执 (`substitute_planner`)**
+   - 首位陶瓷/金属陶瓷牌号被脆性拦截时不再整单拒答：对**全部候选**逐一过同一上下文的涂层门与工件材质硬门槛，输出带依据链的可用替补排序（`substitute_plan.recommendations`），或在无安全材质匹配候选时给出结构化拒答（`REJECTED_NO_SAFE_MATCH` / `REJECTED_OOD`）。
+   - 触发断续脆性拦截后，所有 `blocked` 高危牌号（含被拦首位之外的陶瓷/金属陶瓷/厚膜 CVD/CBN 与窗口冲突候选）一律进入 `excluded`，不得留在可用位；替补必须命中 `grade_profiles.recommended_materials`（支持 `ISO-P/M/K/S/H/N` 与 45号钢、不锈钢、铸铁等车间材质俗称归一）。
+   - 替补置信度沿用**过滤前完整候选集**的温度缩放概率并保持原序，绝不对幸存子集重归一化，避免删除高危首位后弱替补置信度被抬高（0.069 不会变成 ~0.97）；OOD 噪声在候选极少/单候选时仍拒答，±500/±800 极端分值经平移稳定计算，NaN/Inf 干净返回 400。
+   - 审计凭证缓存键绑定评估时刻（UTC 秒桶）与工件材质：放行/拦截规则过期或材质变化即重算，拒绝沿用旧回执。
+6. **数值稳定 Logit 校准与自由能 OOD 拒识 (`carbide_logit_cal`)**
    - 采用局部极值平移 `LogSumExp` / 温度缩放 `Softmax` 稳定处理 `±500` 量级 logits，结合 Helmholtz 自由能阈值对分布外噪声查询实施显式拒识。
-6. **涂层词典换版、灰度与回滚 (`tool_edition_vault`)**
+7. **涂层词典换版、灰度与回滚 (`tool_edition_vault`)**
    - 基于 SQLite WAL + `BEGIN IMMEDIATE` 单调版本号乐观锁执行词典发布、灰度流量切换与回滚；每次变更生成确定性 `config_hash` 并向 `grade_alias_dag`、`coating_compat_gate`、`insert_audit_log` 广播失效旧缓存。
-7. **防篡改拦截台账与原子导出 (`insert_audit_log`)**
-   - 维护 SHA-256 哈希链审计台账，支持全链完整性校验、按 `config_hash` 绑定的凭证缓存以及临时文件 `fsync + os.replace` 原子 JSON 导出。
-8. **离线改写评测探针 (`carbide_eval_probe`)**
+8. **防篡改拦截台账与原子导出 (`insert_audit_log`)**
+   - 维护 SHA-256 哈希链审计台账，支持全链完整性校验、按 `config_hash` 绑定且含时间/材质上下文维度的凭证缓存以及临时文件 `fsync + os.replace` 原子 JSON 导出。
+9. **离线改写评测探针 (`carbide_eval_probe`)**
    - 计算 MRR、NDCG@k 与 Recall@k，针对无相关正例查询与全负样本评测桶提供零除安全保护与明确状态码。
 
 ## 目录结构
@@ -41,11 +46,12 @@ src/carbide_insert_query/
   ├── chipbreaker_norm/
   ├── grade_alias_dag/
   ├── coating_compat_gate/
+  ├── substitute_planner/        # 全候选安全/材质硬门槛、替补排序与拒答回执
   ├── carbide_logit_cal/
   ├── tool_edition_vault/
   ├── insert_audit_log/
   └── carbide_eval_probe/
-tests/                   # 8 个独立模块单测套件 + 端到端回归测试（unittest）
+tests/                   # 9 个模块单测套件 + 端到端回归（unittest，共 77 例）
 ```
 
 ## 快速运行
