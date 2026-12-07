@@ -1,0 +1,70 @@
+{
+  "description": "机加工编程员真实检索样例（含全角字符、零宽字符、Emoji、断续切削脆性涂层请求、极端 Logits 与 OOD 噪声）",
+  "queries": [
+    {
+      "request_id": "req-std-001",
+      "raw_query": "ＣＮＭＧ１２０４０８-ＰＭ 通用半精槽 黄皮 钢件",
+      "cut_mode": "CONTINUOUS",
+      "workpiece_group": "ISO-P",
+      "eval_time_utc": "2026-06-15T08:30:00+08:00",
+      "candidate_logits": {
+        "CNMG120408-PM::GC4325": 4.2,
+        "CNMG120408-PM::YBC251": 2.9,
+        "CNMG120408-PM::GC1125": 1.1
+      },
+      "expected_outcome": "ALLOWED"
+    },
+    {
+      "request_id": "req-dirty-002",
+      "raw_query": "\ufeffＷＮＭＧ\u200b０８０４０８-ＭＦ ⚙️ 黑陶瓷 断续切削 铸铁",
+      "cut_mode": "INTERRUPTED",
+      "workpiece_group": "ISO-K",
+      "eval_time_utc": "2026-06-15T12:00:00Z",
+      "candidate_logits": {
+        "WNMG080408-MF::CC650": 5.1,
+        "WNMG080408-MF::GC1125": 2.3,
+        "WNMG080408-MF::KC5010": 1.8
+      },
+      "expected_outcome": "BLOCKED_BRITTLE"
+    },
+    {
+      "request_id": "req-dirty-003",
+      "raw_query": "ＤＮＭＧ１５０６０８\u200d 金属陶瓷 断续切削 45号钢",
+      "cut_mode": "INTERRUPTED",
+      "workpiece_group": "ISO-P",
+      "eval_time_utc": "2026-07-01T00:00:00Z",
+      "candidate_logits": {
+        "DNMG150608::TN60": 480.0,
+        "DNMG150608::GC1125": 476.5,
+        "DNMG150608::KC5010": 472.0
+      },
+      "expected_outcome": "BLOCKED_BRITTLE"
+    },
+    {
+      "request_id": "req-extreme-004",
+      "raw_query": "DCMT11T304-MF 紫皮 不锈钢精车槽",
+      "cut_mode": "CONTINUOUS",
+      "workpiece_group": "ISO-M",
+      "eval_time_utc": "2026-08-20T14:00:00+08:00",
+      "candidate_logits": {
+        "DCMT11T304-MF::KC5010": 500.0,
+        "DCMT11T304-MF::GC1125": 496.2,
+        "DCMT11T304-MF::GC4325": 490.0
+      },
+      "expected_outcome": "ALLOWED"
+    },
+    {
+      "request_id": "req-ood-005",
+      "raw_query": "家用厨房菜刀 磨刀石 砧板 🔥",
+      "cut_mode": "CONTINUOUS",
+      "workpiece_group": "UNKNOWN",
+      "eval_time_utc": "2026-08-20T14:05:00Z",
+      "candidate_logits": {
+        "CNMG120408-PM::GC4325": -498.0,
+        "WNMG080408-MF::GC1125": -499.2,
+        "DCMT11T304-MF::KC5010": -500.0
+      },
+      "expected_outcome": "REJECTED_OOD"
+    }
+  ]
+}

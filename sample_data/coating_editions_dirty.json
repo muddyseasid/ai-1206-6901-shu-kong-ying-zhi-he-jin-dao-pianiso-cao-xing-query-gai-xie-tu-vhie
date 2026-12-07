@@ -1,0 +1,114 @@
+{
+  "description": "含同义词环、重叠生效窗口与新旧词典换版载荷的脏数据样例",
+  "cyclic_edition": {
+    "edition_id": "ed-2026-12-cyclic-v2",
+    "description": "含同义循环边与新增槽型别名的词典版本",
+    "alias_edges": [
+      {"src": "黄皮", "dst": "CVD厚膜TiCN-Al2O3", "weight": 0.92, "priority": 10},
+      {"src": "CVD厚膜TiCN-Al2O3", "dst": "金黄厚涂层", "weight": 0.89, "priority": 9},
+      {"src": "金黄厚涂层", "dst": "黄皮", "weight": 0.87, "priority": 7},
+      {"src": "CVD厚膜TiCN-Al2O3", "dst": "GC4325", "weight": 0.94, "priority": 12},
+      {"src": "黑陶瓷", "dst": "Al2O3-TiC混合陶瓷", "weight": 0.95, "priority": 12},
+      {"src": "Al2O3-TiC混合陶瓷", "dst": "黑陶瓷", "weight": 0.91, "priority": 8},
+      {"src": "Al2O3-TiC混合陶瓷", "dst": "CC650", "weight": 0.96, "priority": 13},
+      {"src": "紫皮", "dst": "PVD-AlTiN", "weight": 0.93, "priority": 11},
+      {"src": "PVD-AlTiN", "dst": "KC5010", "weight": 0.92, "priority": 11},
+      {"src": "黑皮", "dst": "PVD-TiAlN", "weight": 0.91, "priority": 10},
+      {"src": "PVD-TiAlN", "dst": "GC1125", "weight": 0.94, "priority": 12},
+      {"src": "金属陶瓷", "dst": "TiCN-Ni金属陶瓷", "weight": 0.94, "priority": 11},
+      {"src": "TiCN-Ni金属陶瓷", "dst": "TN60", "weight": 0.93, "priority": 11},
+      {"src": "重粗车双面槽", "dst": "PR", "weight": 0.91, "priority": 10}
+    ],
+    "grade_profiles": {
+      "GC4325": {
+        "coating_class": "THICK_CVD",
+        "substrate": "WC-Co梯度硬质合金",
+        "toughness_index": 0.58,
+        "recommended_materials": ["ISO-P", "ISO-K"],
+        "safe_fallback": "GC1125"
+      },
+      "GC1125": {
+        "coating_class": "PVD_ALTIN",
+        "substrate": "超细晶韧性硬质合金",
+        "toughness_index": 0.88,
+        "recommended_materials": ["ISO-M", "ISO-S", "ISO-P"],
+        "safe_fallback": "GC1125"
+      },
+      "KC5010": {
+        "coating_class": "PVD_ALTIN",
+        "substrate": "细晶硬质合金",
+        "toughness_index": 0.82,
+        "recommended_materials": ["ISO-S", "ISO-M", "ISO-H"],
+        "safe_fallback": "GC1125"
+      },
+      "CC650": {
+        "coating_class": "CERAMIC",
+        "substrate": "Al2O3-TiC混合陶瓷",
+        "toughness_index": 0.22,
+        "recommended_materials": ["ISO-K", "ISO-H"],
+        "safe_fallback": "KC5010"
+      },
+      "TN60": {
+        "coating_class": "CERMET",
+        "substrate": "TiCN-Ni金属陶瓷",
+        "toughness_index": 0.34,
+        "recommended_materials": ["ISO-P"],
+        "safe_fallback": "GC1125"
+      }
+    },
+    "gate_windows": [
+      {
+        "rule_id": "gw-ceramic-q1",
+        "coating_class": "CERAMIC",
+        "cut_mode": "INTERRUPTED",
+        "action": "BLOCK",
+        "replacement_grade": "GC1125",
+        "reason_code": "BRITTLE_CERAMIC_INTERRUPTED",
+        "start_utc": "2026-01-01T00:00:00Z",
+        "end_utc": "2026-07-01T00:00:00Z"
+      },
+      {
+        "rule_id": "gw-ceramic-q3",
+        "coating_class": "CERAMIC",
+        "cut_mode": "INTERRUPTED",
+        "action": "BLOCK",
+        "replacement_grade": "KC5010",
+        "reason_code": "BRITTLE_CERAMIC_INTERRUPTED_V2",
+        "start_utc": "2026-07-01T00:00:00Z",
+        "end_utc": "2027-01-01T00:00:00Z"
+      },
+      {
+        "rule_id": "gw-cermet-interrupted-block",
+        "coating_class": "CERMET",
+        "cut_mode": "INTERRUPTED",
+        "action": "BLOCK",
+        "replacement_grade": "GC1125",
+        "reason_code": "BRITTLE_CERMET_INTERRUPTED",
+        "start_utc": "2026-01-01T00:00:00Z",
+        "end_utc": "2027-01-01T00:00:00Z"
+      }
+    ]
+  },
+  "overlapping_gate_windows": [
+    {
+      "rule_id": "gw-overlap-a",
+      "coating_class": "CERAMIC",
+      "cut_mode": "INTERRUPTED",
+      "action": "BLOCK",
+      "replacement_grade": "GC1125",
+      "reason_code": "BRITTLE_CERAMIC_A",
+      "start_utc": "2026-06-01T00:00:00+08:00",
+      "end_utc": "2026-06-30T16:00:00Z"
+    },
+    {
+      "rule_id": "gw-overlap-b",
+      "coating_class": "CERAMIC",
+      "cut_mode": "INTERRUPTED",
+      "action": "WARN",
+      "replacement_grade": "KC5010",
+      "reason_code": "BRITTLE_CERAMIC_B",
+      "start_utc": "2026-06-15T00:00:00Z",
+      "end_utc": "2026-07-15T00:00:00Z"
+    }
+  ]
+}

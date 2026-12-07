@@ -1,0 +1,101 @@
+{
+  "edition_id": "ed-2026-12-base",
+  "version": 1,
+  "description": "硬质合金刀片涂层与车间俗称基础词典",
+  "alias_edges": [
+    {"src": "黄皮", "dst": "CVD厚膜TiCN-Al2O3", "weight": 0.92, "priority": 10},
+    {"src": "CVD厚膜TiCN-Al2O3", "dst": "GC4325", "weight": 0.90, "priority": 10},
+    {"src": "CVD厚膜TiCN-Al2O3", "dst": "YBC251", "weight": 0.85, "priority": 8},
+    {"src": "黑皮", "dst": "PVD-TiAlN", "weight": 0.91, "priority": 10},
+    {"src": "紫皮", "dst": "PVD-AlTiN", "weight": 0.93, "priority": 11},
+    {"src": "PVD-AlTiN", "dst": "KC5010", "weight": 0.89, "priority": 9},
+    {"src": "PVD-TiAlN", "dst": "GC1125", "weight": 0.90, "priority": 10},
+    {"src": "白陶瓷", "dst": "Al2O3-ZrO2陶瓷", "weight": 0.94, "priority": 12},
+    {"src": "黑陶瓷", "dst": "Al2O3-TiC混合陶瓷", "weight": 0.95, "priority": 12},
+    {"src": "Al2O3-TiC混合陶瓷", "dst": "CC650", "weight": 0.96, "priority": 12},
+    {"src": "金属陶瓷", "dst": "TiCN-Ni金属陶瓷", "weight": 0.94, "priority": 11},
+    {"src": "TiCN-Ni金属陶瓷", "dst": "TN60", "weight": 0.93, "priority": 11},
+    {"src": "80度菱形", "dst": "CNMG", "weight": 0.95, "priority": 12},
+    {"src": "桃形刀片", "dst": "WNMG", "weight": 0.92, "priority": 10},
+    {"src": "55度菱形", "dst": "DNMG", "weight": 0.95, "priority": 12},
+    {"src": "正角精车", "dst": "CCMT", "weight": 0.88, "priority": 9},
+    {"src": "不锈钢精车槽", "dst": "MF", "weight": 0.90, "priority": 10},
+    {"src": "通用半精槽", "dst": "PM", "weight": 0.93, "priority": 11}
+  ],
+  "grade_profiles": {
+    "GC4325": {
+      "coating_class": "THICK_CVD",
+      "substrate": "WC-Co梯度硬质合金",
+      "toughness_index": 0.58,
+      "recommended_materials": ["ISO-P", "ISO-K"],
+      "safe_fallback": "GC1125"
+    },
+    "YBC251": {
+      "coating_class": "THICK_CVD",
+      "substrate": "WC-Co梯度硬质合金",
+      "toughness_index": 0.54,
+      "recommended_materials": ["ISO-P"],
+      "safe_fallback": "GC1125"
+    },
+    "GC1125": {
+      "coating_class": "PVD_ALTIN",
+      "substrate": "超细晶韧性硬质合金",
+      "toughness_index": 0.88,
+      "recommended_materials": ["ISO-M", "ISO-S", "ISO-P"],
+      "safe_fallback": "GC1125"
+    },
+    "KC5010": {
+      "coating_class": "PVD_ALTIN",
+      "substrate": "细晶硬质合金",
+      "toughness_index": 0.82,
+      "recommended_materials": ["ISO-S", "ISO-M", "ISO-H"],
+      "safe_fallback": "GC1125"
+    },
+    "CC650": {
+      "coating_class": "CERAMIC",
+      "substrate": "Al2O3-TiC混合陶瓷",
+      "toughness_index": 0.22,
+      "recommended_materials": ["ISO-K", "ISO-H"],
+      "safe_fallback": "KC5010"
+    },
+    "TN60": {
+      "coating_class": "CERMET",
+      "substrate": "TiCN-Ni金属陶瓷",
+      "toughness_index": 0.34,
+      "recommended_materials": ["ISO-P"],
+      "safe_fallback": "GC1125"
+    }
+  },
+  "gate_windows": [
+    {
+      "rule_id": "gw-ceramic-interrupted-block",
+      "coating_class": "CERAMIC",
+      "cut_mode": "INTERRUPTED",
+      "action": "BLOCK",
+      "replacement_grade": "GC1125",
+      "reason_code": "BRITTLE_CERAMIC_INTERRUPTED",
+      "start_utc": "2026-01-01T00:00:00Z",
+      "end_utc": "2027-01-01T00:00:00Z"
+    },
+    {
+      "rule_id": "gw-cermet-interrupted-block",
+      "coating_class": "CERMET",
+      "cut_mode": "INTERRUPTED",
+      "action": "BLOCK",
+      "replacement_grade": "GC1125",
+      "reason_code": "BRITTLE_CERMET_INTERRUPTED",
+      "start_utc": "2026-01-01T00:00:00Z",
+      "end_utc": "2027-01-01T00:00:00Z"
+    },
+    {
+      "rule_id": "gw-thick-cvd-heavy-impact",
+      "coating_class": "THICK_CVD",
+      "cut_mode": "HEAVY_INTERRUPTED",
+      "action": "BLOCK",
+      "replacement_grade": "GC1125",
+      "reason_code": "THICK_CVD_SPALLING_RISK",
+      "start_utc": "2026-01-01T00:00:00Z",
+      "end_utc": "2027-01-01T00:00:00Z"
+    }
+  ]
+}

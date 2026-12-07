@@ -1,0 +1,43 @@
+{
+  "description": "离线查询改写评测数据集（含正常相关查询、空相关集与全负样本桶）",
+  "mixed_cases": [
+    {
+      "query_id": "eval-iso-01",
+      "bucket": "iso_exact",
+      "predicted_ids": ["CNMG120408-PM::GC4325", "CNMG120408-PM::YBC251", "CNMG120408-PM::GC1125"],
+      "relevance": {"CNMG120408-PM::GC4325": 3, "CNMG120408-PM::YBC251": 1}
+    },
+    {
+      "query_id": "eval-slang-02",
+      "bucket": "slang_rewrite",
+      "predicted_ids": ["WNMG080408-MF::GC1125", "WNMG080408-MF::KC5010"],
+      "relevance": {"WNMG080408-MF::KC5010": 2}
+    },
+    {
+      "query_id": "eval-empty-rel-03",
+      "bucket": "unlabeled_or_negative",
+      "predicted_ids": ["CNMG120408-PM::GC4325"],
+      "relevance": {}
+    },
+    {
+      "query_id": "eval-empty-pred-04",
+      "bucket": "slang_rewrite",
+      "predicted_ids": [],
+      "relevance": {"DCMT11T304-MF::KC5010": 2}
+    }
+  ],
+  "all_negative_bucket_cases": [
+    {
+      "query_id": "neg-01",
+      "bucket": "all_negative",
+      "predicted_ids": ["CNMG120408-PM::GC4325"],
+      "relevance": {"CNMG120408-PM::GC4325": 0}
+    },
+    {
+      "query_id": "neg-02",
+      "bucket": "all_negative",
+      "predicted_ids": [],
+      "relevance": {}
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "policy_version": "2026.12.01",
+  "lexer": {
+    "strip_zero_width": true,
+    "apply_nfkc": true,
+    "max_query_chars": 512
+  },
+  "rewrite_dag": {
+    "max_depth": 4,
+    "beam_width": 6,
+    "length_penalty_alpha": 0.65,
+    "collapse_scc_cycles": true
+  },
+  "calibration": {
+    "temperature": 1.35,
+    "free_energy_threshold": -2.2,
+    "min_top_probability": 0.36,
+    "num_ece_bins": 10
+  },
+  "coating_gate": {
+    "enforce_strict_half_open_utc": true,
+    "reject_overlapping_windows": true,
+    "brittle_classes": ["CERAMIC", "CERMET", "THICK_CVD", "CBN"],
+    "impact_cut_modes": ["INTERRUPTED", "HEAVY_INTERRUPTED", "SLOTTING_IMPACT"]
+  },
+  "eval": {
+    "default_k": 5,
+    "empty_relevant_status": "EMPTY_RELEVANT_SET",
+    "all_negative_status": "ALL_NEGATIVE_BUCKET"
+  }
+}
